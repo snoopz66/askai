@@ -392,7 +392,10 @@
   const coach = $('coach'), coachStep = $('coachStep'), coachText = $('coachText');
   const thread = $('thread'), cursor = $('cursor');
 
-  const question = (new URLSearchParams(location.search).get('q') || '').trim();
+  // ?b= carries the question as URL-safe base64 so it can't be read off the link.
+  // ?q= is the plain-text form and still works for hand-written links.
+  const params = new URLSearchParams(location.search);
+  const question = (params.has('b') ? decodeQuestion(params.get('b')) : params.get('q') || '').trim();
   const baseUrl = location.href.split(/[?#]/)[0];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -403,6 +406,22 @@
 
   $('newLink').href = baseUrl;
   $('ownLink').href = baseUrl;
+
+  function encodeQuestion(text) {
+    let bin = '';
+    new TextEncoder().encode(text).forEach(byte => { bin += String.fromCharCode(byte); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodeQuestion(encoded) {
+    try {
+      const b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
+      return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bin, ch => ch.charCodeAt(0)));
+    } catch {
+      return ''; // a mangled link just lands on the make-a-link page
+    }
+  }
 
   function sync() {
     promptEl.style.height = 'auto';
@@ -428,7 +447,7 @@
     if (playing) return;
     const text = promptEl.value.trim();
     if (!text) return;
-    const url = baseUrl + '?q=' + encodeURIComponent(text);
+    const url = baseUrl + '?b=' + encodeQuestion(text);
     linkEl.value = url;
     previewEl.href = url;
     chips.hidden = true;
@@ -522,7 +541,6 @@
   async function play(q) {
     playing = true;
     const target = TARGET + encodeURIComponent(q);
-    document.title = q + ' · Let me ask AI for you';
     document.body.classList.add('playback');
     document.querySelectorAll('.creator-only').forEach(el => { el.hidden = true; });
     $('greeting').textContent = partOfDay() + ', friend';
@@ -559,6 +577,7 @@
     sendBtn.classList.remove('pressed');
 
     // Sent. Pretend to think about it.
+    document.title = q + ' · Let me ask AI for you'; // only now, so the tab title doesn't spoil it
     coach.hidden = true;
     $('greetingBlock').hidden = true;
     $('userMsg').textContent = q;
