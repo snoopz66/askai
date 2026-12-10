@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Let me ask AI for you</title>
+<meta name="description" content="For everyone who finds it easier to ask you than to ask the AI themselves.">
+<meta property="og:title" content="Let me ask AI for you">
+<meta property="og:description" content="Someone has a question answered for you. Sort of.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3v26M4.7 9.5l22.6 13M4.7 22.5l22.6-13' stroke='%23D97757' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #FAF9F5;
+    --bg-rail: #F5F4ED;
+    --surface: #FFFFFF;
+    --text: #141413;
+    --text-2: #5E5D59;
+    --text-3: #87867F;
+    --border: rgba(31, 30, 29, .15);
+    --hover: rgba(31, 30, 29, .06);
+    --bubble: #F0EEE6;
+    --accent: #D97757;
+    --accent-hover: #C6613F;
+    --shadow: 0 4px 20px rgba(0, 0, 0, .04), 0 0 0 .5px rgba(31, 30, 29, .18);
+    --shadow-focus: 0 4px 24px rgba(0, 0, 0, .07), 0 0 0 .5px rgba(31, 30, 29, .34);
+    --serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #262624;
+      --bg-rail: #1F1E1D;
+      --surface: #30302E;
+      --text: #FAF9F5;
+      --text-2: #C2C0B6;
+      --text-3: #9C9A92;
+      --border: rgba(222, 220, 209, .15);
+      --hover: rgba(222, 220, 209, .08);
+      --bubble: #141413;
+      --shadow: 0 4px 20px rgba(0, 0, 0, .2), 0 0 0 .5px rgba(222, 220, 209, .18);
+      --shadow-focus: 0 4px 24px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(222, 220, 209, .36);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  [hidden] { display: none !important; }
+  a { color: inherit; text-underline-offset: 2px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .app { display: flex; min-height: 100vh; min-height: 100dvh; }
+
+  /* ---- sidebar rail (decorative) ---- */
+  .rail {
+    width: 52px; flex: none;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    padding: 12px 0;
+    background: var(--bg-rail);
+    border-right: .5px solid var(--border);
+  }
+  .rail-item {
+    width: 32px; height: 32px; border-radius: 8px;
+    display: grid; place-items: center;
+    color: var(--text-2);
+  }
+  .rail-item svg { width: 20px; height: 20px; }
+  .rail-new {
+    width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--accent); color: #fff;
+    transition: background .15s, transform .15s;
+  }
+  .rail-new:hover { background: var(--accent-hover); transform: scale(1.06) rotate(-3deg); }
+  .rail-new svg { width: 16px; height: 16px; }
+  .avatar {
+    margin-top: auto;
+    width: 32px; height: 32px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--text); color: var(--bg);
+    font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  }
+
+  /* ---- main column ---- */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .stage {
+    flex: 1;
+    width: 100%; max-width: 720px; margin: 0 auto;
+    padding: 32px 16px 10vh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+
+  .pill {
+    margin-bottom: 28px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    background: var(--bubble);
+    color: var(--text-2);
+    font-size: 13px;
+  }
+  .pill .dot { margin: 0 4px; color: var(--text-3); }
+  .pill a { color: var(--text); }
+
+  .greeting {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  .spark { flex: none; width: 34px; height: 34px; color: var(--accent); }
+  h1 {
+    margin: 0;
+    font: 400 clamp(28px, 5.4vw, 40px)/1.2 var(--serif);
+    letter-spacing: -.01em;
+    color: var(--text-2);
+  }
+  .tagline {
+    margin: 0 0 26px;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--text-3);
+  }
+  .playback .greeting { margin-bottom: 30px; }
+
+  /* ---- composer ---- */
+  .composer {
+    width: 100%;
+    padding: 14px 14px 10px;
+    border-radius: 20px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    transition: box-shadow .2s;
+    cursor: text;
+  }
+  .composer:focus-within { box-shadow: var(--shadow-focus); }
+  .composer textarea {
+    display: block; width: 100%;
+    min-height: 48px; max-height: 40vh;
+    padding: 2px 4px;
+    border: 0; outline: 0; resize: none;
+    background: transparent; color: var(--text);
+    font: 16px/1.5 var(--sans);
+  }
+  .composer textarea::placeholder { color: var(--text-3); }
+  .composer-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  .composer-side { display: flex; align-items: center; gap: 8px; }
+  .ghost {
+    width: 32px; height: 32px; border-radius: 8px;
+    display: grid; place-items: center;
+    border: .5px solid var(--border);
+    color: var(--text-2);
+  }
+  .ghost svg { width: 18px; height: 18px; }
+  .model {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 0 6px;
+    font-size: 14px; color: var(--text-2);
+    white-space: nowrap;
+  }
+  .model svg { width: 14px; height: 14px; opacity: .7; }
+  .send {
+    width: 32px; height: 32px; border-radius: 8px;
+    display: grid; place-items: center;
+    border: 0; background: var(--accent); color: #fff;
+    transition: background .15s, opacity .15s, transform .1s;
+  }
+  .send svg { width: 18px; height: 18px; }
+  .send:hover:not(:disabled) { background: var(--accent-hover); }
+  .send:disabled { opacity: .45; cursor: default; }
+  .send.pressed { transform: scale(.9); background: var(--accent-hover); }
+  .playback .composer { pointer-events: none; }
+
+  /* ---- below the composer ---- */
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+  .chip {
+    padding: 6px 12px;
+    border-radius: 8px; border: .5px solid var(--border);
+    background: transparent; color: var(--text-2);
+    font-size: 14px;
+    transition: background .15s, color .15s;
+  }
+  .chip:hover { background: var(--hover); color: var(--text); }
+
+  .share {
+    width: 100%; margin-top: 18px; padding: 14px;
+    border-radius: 14px; border: .5px solid var(--border);
+    background: var(--bg-rail);
+  }
+  .share label { display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-2); }
+  .share-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .share input {
+    flex: 1 1 240px; min-width: 0; height: 36px;
+    padding: 0 10px;
+    border-radius: 8px; border: .5px solid var(--border);
+    background: var(--surface); color: var(--text);
+    font: 13px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .btn {
+    height: 36px; padding: 0 14px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 8px; border: .5px solid var(--border);
+    background: var(--surface); color: var(--text);
+    font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap;
+    transition: background .15s;
+  }
+  .btn:hover { background: var(--hover); }
+  .btn-primary { min-width: 96px; border-color: transparent; background: var(--text); color: var(--bg); }
+  .btn-primary:hover { background: var(--text-2); }
+
+  .coach {
+    min-height: 28px; margin-top: 22px;
+    display: flex; align-items: center; gap: 10px;
+    color: var(--text-2); font-size: 15px;
+  }
+  .coach-step {
+    width: 24px; height: 24px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--accent); color: #fff;
+    font-size: 13px; font-weight: 600;
+  }
+
+  /* ---- fake conversation ---- */
+  .thread { width: 100%; display: flex; flex-direction: column; gap: 22px; margin-bottom: 28px; }
+  .msg-user {
+    align-self: flex-end; max-width: 85%;
+    padding: 10px 16px; border-radius: 14px;
+    background: var(--bubble);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    font-size: 16px;
+  }
+  .msg-ai { display: flex; align-items: flex-start; gap: 12px; }
+  .msg-ai .spark { width: 28px; height: 28px; margin-top: 1px; }
+  .msg-ai .spark.thinking { animation: breathe 1.5s ease-in-out infinite; }
+  .ai-text { margin: 0; min-height: 28px; font: 18px/1.55 var(--serif); }
+  .ai-note { margin: 8px 0 0; color: var(--text-2); font-size: 14px; }
+  .linkish { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--text-3); text-decoration: underline; text-underline-offset: 2px; }
+  .linkish:hover { color: var(--text); }
+
+  .foot { padding: 0 16px 14px; text-align: center; color: var(--text-3); font-size: 12px; }
+
+  /* ---- the helpful cursor ---- */
+  .fake-cursor {
+    position: fixed; left: 0; top: 0; z-index: 50;
+    width: 28px; height: 28px;
+    pointer-events: none;
+    transform: translate(-100px, -100px);
+    transition: transform var(--dur, 900ms) cubic-bezier(.45, .05, .2, 1), opacity .3s;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35));
+  }
+  .fake-cursor svg { display: block; width: 100%; height: 100%; transform-origin: 20% 12%; transition: transform .1s; }
+  .fake-cursor.press svg { transform: scale(.84); }
+  .fake-cursor.gone { opacity: 0; }
+  .ripple {
+    position: fixed; z-index: 49;
+    width: 40px; height: 40px; margin: -20px 0 0 -20px;
+    border-radius: 50%; border: 2px solid var(--accent);
+    pointer-events: none;
+    animation: ripple .5s ease-out forwards;
+  }
+
+  @keyframes ripple { from { transform: scale(.2); opacity: .9; } to { transform: scale(1); opacity: 0; } }
+  @keyframes breathe { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(.8) rotate(36deg); } }
+
+  @media (max-width: 720px) {
+    .rail { display: none; }
+    .stage { padding-top: 24px; }
+    .spark { width: 28px; height: 28px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .msg-ai .spark.thinking, .ripple { animation: none; }
+    .ripple { display: none; }
+    .fake-cursor, .rail-new { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="spark" viewBox="0 0 32 32">
+    <g stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+      <line x1="16" y1="11.5" x2="16" y2="3"/>
+      <line x1="16" y1="11.5" x2="16" y2="7" transform="rotate(36 16 16)"/>
+      <line x1="16" y1="11.5" x2="16" y2="3" transform="rotate(72 16 16)"/>
+      <line x1="16" y1="11.5" x2="16" y2="7" transform="rotate(108 16 16)"/>
+      <line x1="16" y1="11.5" x2="16" y2="3" transform="rotate(144 16 16)"/>
+      <line x1="16" y1="11.5" x2="16" y2="7" transform="rotate(180 16 16)"/>
+      <line x1="16" y1="11.5" x2="16" y2="3" transform="rotate(216 16 16)"/>
+      <line x1="16" y1="11.5" x2="16" y2="7" transform="rotate(252 16 16)"/>
+      <line x1="16" y1="11.5" x2="16" y2="3" transform="rotate(288 16 16)"/>
+      <line x1="16" y1="11.5" x2="16" y2="7" transform="rotate(324 16 16)"/>
+    </g>
+  </symbol>
+</svg>
+
+<div class="app">
+  <aside class="rail">
+    <span class="rail-item" aria-hidden="true">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="4" width="14" height="12" rx="2.5"/><path d="M8 4v12"/></svg>
+    </span>
+    <a class="rail-new" id="newLink" href="?" title="New link" aria-label="Make a new link">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"/></svg>
+    </a>
+    <span class="avatar" aria-hidden="true">U</span>
+  </aside>
+
+  <main class="main">
+    <section class="stage">
+      <div class="pill creator-only">Passive-aggressive plan<span class="dot">·</span><a href="?q=How%20do%20I%20ask%20an%20AI%20a%20question%20myself%3F">See a demo</a></div>
+
+      <div class="greeting" id="greetingBlock">
+        <svg class="spark" aria-hidden="true"><use href="#spark"/></svg>
+        <h1 id="greeting">Let me ask AI for you</h1>
+      </div>
+      <p class="tagline creator-only">For everyone who finds it easier to ask you than to ask the AI themselves.</p>
+
+      <div class="thread" id="thread" aria-live="polite" hidden>
+        <div class="msg-user" id="userMsg"></div>
+        <div class="msg-ai">
+          <svg class="spark thinking" id="aiSpark" aria-hidden="true"><use href="#spark"/></svg>
+          <div>
+            <p class="ai-text" id="aiText"></p>
+            <p class="ai-note" id="aiNote" hidden>Taking you to <a id="goLink" href="#">claude.ai</a> in <span id="count">3</span>… <button type="button" class="linkish" id="stay">Stay here</button></p>
+            <p class="ai-note" id="aiStayed" hidden>Fine, staying put. <a id="goLink2" href="#">Ask it for real</a> or <a id="ownLink" href="?">make your own link</a>.</p>
+          </div>
+        </div>
+      </div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="prompt" rows="1" aria-label="The question they asked you" placeholder="Type the question they asked you…"></textarea>
+        <div class="composer-row">
+          <div class="composer-side" aria-hidden="true">
+            <span class="ghost"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"/></svg></span>
+          </div>
+          <div class="composer-side">
+            <span class="model" aria-hidden="true">Patience 4.5
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l5 5 5-5"/></svg>
+            </span>
+            <button class="send" id="send" type="submit" title="Create link" aria-label="Create link" disabled>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16V4.5M5 9.5l5-5 5 5"/></svg>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div class="chips creator-only" id="chips">
+        <button type="button" class="chip">How do I center a div?</button>
+        <button type="button" class="chip">How long do I boil an egg?</button>
+        <button type="button" class="chip">Is it “affect” or “effect”?</button>
+        <button type="button" class="chip">What does “per my last email” mean?</button>
+      </div>
+
+      <div class="share" id="share" hidden>
+        <label for="link">Send them this. Say nothing else.</label>
+        <div class="share-row">
+          <input id="link" type="text" readonly spellcheck="false">
+          <button type="button" class="btn btn-primary" id="copy">Copy link</button>
+          <a class="btn" id="preview" href="#" target="_blank" rel="noopener">Preview</a>
+        </div>
+      </div>
+
+      <div class="coach" id="coach" role="status" hidden>
+        <span class="coach-step" id="coachStep">1</span>
+        <span id="coachText"></span>
+      </div>
+
+      <noscript><p class="tagline" style="margin-top:20px">This joke needs JavaScript. So does most of the internet, sorry.</p></noscript>
+    </section>
+
+    <footer class="foot">A parody, not affiliated with or endorsed by Anthropic. AI can make mistakes. So can whoever sent you here.</footer>
+  </main>
+</div>
+
+<div class="fake-cursor" id="cursor" aria-hidden="true" hidden>
+  <svg viewBox="0 0 24 24"><path d="M5 3v16.5l4.4-4.1 2.9 6.6 2.7-1.2-2.9-6.5h6.1L5 3z" fill="#141413" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // Where the visitor ends up once the lesson is over.
+  const TARGET = 'https://claude.ai/new?q=';
+
+  const $ = id => document.getElementById(id);
+  const promptEl = $('prompt'), form = $('composer'), sendBtn = $('send');
+  const chips = $('chips'), share = $('share'), linkEl = $('link'), copyBtn = $('copy'), previewEl = $('preview');
+  const coach = $('coach'), coachStep = $('coachStep'), coachText = $('coachText');
+  const thread = $('thread'), cursor = $('cursor');
+
+  const question = (new URLSearchParams(location.search).get('q') || '').trim();
+  const baseUrl = location.href.split(/[?#]/)[0];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const HOTSPOT = { x: 5.8, y: 3.5 }; // tip of the arrow inside the 28px cursor box
+
+  let playing = false;
+  let pointer = { x: 0, y: 0 };
+
+  $('newLink').href = baseUrl;
+  $('ownLink').href = baseUrl;
+
+  function sync() {
+    promptEl.style.height = 'auto';
+    promptEl.style.height = promptEl.scrollHeight + 'px';
+    sendBtn.disabled = !promptEl.value.trim();
+  }
+
+  /* ---------- creator mode: type a question, get a link ---------- */
+
+  promptEl.addEventListener('input', sync);
+  promptEl.addEventListener('beforeinput', e => { if (playing) e.preventDefault(); });
+  promptEl.addEventListener('keydown', e => {
+    if (playing) { e.preventDefault(); return; }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  form.addEventListener('click', e => { if (e.target === form) promptEl.focus(); });
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if (playing) return;
+    const text = promptEl.value.trim();
+    if (!text) return;
+    const url = baseUrl + '?q=' + encodeURIComponent(text);
+    linkEl.value = url;
+    previewEl.href = url;
+    chips.hidden = true;
+    share.hidden = false;
+    linkEl.focus();
+    linkEl.select();
+  });
+
+  chips.addEventListener('click', e => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    promptEl.value = chip.textContent;
+    sync();
+    form.requestSubmit();
+  });
+
+  linkEl.addEventListener('focus', () => linkEl.select());
+
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(linkEl.value);
+    } catch {
+      linkEl.select();
+      document.execCommand('copy');
+    }
+    copyBtn.textContent = 'Copied';
+    setTimeout(() => { copyBtn.textContent = 'Copy link'; }, 1600);
+  });
+
+  /* ---------- playback mode: show them how it is done ---------- */
+
+  function partOfDay() {
+    const h = new Date().getHours();
+    return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  }
+
+  function setCoach(step, text) {
+    coachStep.textContent = step;
+    coachText.textContent = text;
+    if (!reduced && coach.animate) {
+      coach.animate(
+        [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 260, easing: 'ease-out' }
+      );
+    }
+  }
+
+  function placeCursor(x, y, dur) {
+    pointer = { x, y };
+    cursor.style.setProperty('--dur', (reduced ? 0 : dur) + 'ms');
+    cursor.style.transform = `translate(${x - HOTSPOT.x}px, ${y - HOTSPOT.y}px)`;
+  }
+
+  function moveTo(el, fx, fy, dur) {
+    const r = el.getBoundingClientRect();
+    placeCursor(r.left + r.width * fx, r.top + r.height * fy, dur);
+    return sleep(reduced ? 350 : dur + 80); // reduced motion: the cursor jumps instead of gliding
+  }
+
+  async function click() {
+    if (reduced) { await sleep(250); return; }
+    const ripple = document.createElement('div');
+    ripple.className = 'ripple';
+    ripple.style.left = pointer.x + 'px';
+    ripple.style.top = pointer.y + 'px';
+    document.body.appendChild(ripple);
+    ripple.addEventListener('animationend', () => ripple.remove());
+    cursor.classList.add('press');
+    await sleep(160);
+    cursor.classList.remove('press');
+    await sleep(120);
+  }
+
+  async function typeOut(text) {
+    const per = Math.max(16, Math.min(75, 5000 / text.length));
+    for (const ch of text) {
+      promptEl.value += ch;
+      sync();
+      promptEl.scrollTop = promptEl.scrollHeight;
+      await sleep(per * (0.6 + Math.random() * 0.9) + (/[.,!?]/.test(ch) ? per * 2 : 0));
+    }
+  }
+
+  async function streamWords(el, text) {
+    for (const word of text.split(' ')) {
+      el.textContent += (el.textContent ? ' ' : '') + word;
+      await sleep(110);
+    }
+  }
+
+  async function play(q) {
+    playing = true;
+    const target = TARGET + encodeURIComponent(q);
+    document.title = q + ' · Let me ask AI for you';
+    document.body.classList.add('playback');
+    document.querySelectorAll('.creator-only').forEach(el => { el.hidden = true; });
+    $('greeting').textContent = partOfDay() + ', friend';
+    promptEl.placeholder = 'How can I help you today?';
+    promptEl.setAttribute('inputmode', 'none'); // keep phone keyboards down
+    sendBtn.title = 'Send';
+    sendBtn.setAttribute('aria-label', 'Send');
+    $('goLink').href = target;
+    $('goLink2').href = target;
+
+    // Step 1: find the box.
+    coach.hidden = false;
+    setCoach(1, 'Click the message box');
+    cursor.hidden = false;
+    placeCursor(innerWidth * 0.74, innerHeight * 0.84, 0);
+    cursor.getBoundingClientRect(); // commit the start position before animating
+    await sleep(900);
+    await moveTo(promptEl, 0.1, 0.5, 1000);
+    await click();
+    promptEl.focus({ preventScroll: true });
+
+    // Step 2: use your words.
+    setCoach(2, 'Type your question');
+    await sleep(450);
+    await typeOut(q);
+    await sleep(500);
+
+    // Step 3: the hard part.
+    setCoach(3, 'Press send');
+    await moveTo(sendBtn, 0.5, 0.55, 800);
+    await sleep(150);
+    sendBtn.classList.add('pressed');
+    await click();
+    sendBtn.classList.remove('pressed');
+
+    // Sent. Pretend to think about it.
+    coach.hidden = true;
+    $('greetingBlock').hidden = true;
+    $('userMsg').textContent = q;
+    thread.hidden = false;
+    promptEl.value = '';
+    promptEl.placeholder = 'Reply…';
+    promptEl.blur();
+    sync();
+    cursor.classList.add('gone');
+
+    await sleep(1100);
+    await streamWords($('aiText'), 'Was that so hard?');
+    $('aiSpark').classList.remove('thinking');
+    await sleep(500);
+
+    let cancelled = false;
+    $('stay').addEventListener('click', () => {
+      cancelled = true;
+      $('aiNote').hidden = true;
+      $('aiStayed').hidden = false;
+    });
+    $('aiNote').hidden = false;
+    for (let n = 3; n > 0; n--) {
+      $('count').textContent = n;
+      await sleep(1000);
+      if (cancelled) return;
+    }
+    location.assign(target);
+  }
+
+  if (question) {
+    play(question);
+  } else {
+    sync();
+    promptEl.focus();
+  }
+})();
+</script>
+</body>
+</html>
